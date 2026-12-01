@@ -9,7 +9,6 @@ import {
   Settings, 
   LogOut, 
   ChevronDown, 
-  MapPinned,
   ChevronLeft,
   ChevronRight,
   Cpu,
@@ -59,13 +58,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: Radio,
       badge: '18',
       badgeColor: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
-    },
-    {
-      id: 'osrm-lab' as AppView,
-      label: 'OSRM Lab',
-      icon: MapPinned,
-      badge: 'Lab',
-      badgeColor: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-700',
     },
     {
       id: 'fleet' as AppView,
