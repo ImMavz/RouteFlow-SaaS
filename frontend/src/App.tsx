@@ -229,7 +229,7 @@ const AppContent: React.FC = () => {
 
           {currentView === 'live-tracking' && (
             <div className="space-y-6">
-              <RouteMapPreview />
+              <RouteMapPreview mode="routes" />
             </div>
           )}
 

@@ -368,8 +368,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {/* KPI Stats Cards */}
       <MetricCards stats={kpiStats} />
 
-      {/* Telemetry Visual Map Preview */}
-      <RouteMapPreview />
+      {/* Telemetry Visual Map Preview (Fleet Location Only) */}
+      <RouteMapPreview mode="fleet-only" />
 
       {/* Analytics & Performance Charts */}
       <EfficiencyCharts 

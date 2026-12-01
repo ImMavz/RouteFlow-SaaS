@@ -14,6 +14,22 @@ import { routesApi, vehiclesApi } from '../../services/api';
 import { fetchRouteStreetGeometry } from '../../services/osrm';
 import type { BackendRoute, BackendRouteStop, VehicleRecord } from '../../types';
 
+// Distinct color palette per driver / vehicle route
+const ROUTE_PALETTE = [
+  { primary: '#2563eb', dark: '#1e40af', light: '#93c5fd', label: 'Azul' },      // Azul
+  { primary: '#ec4899', dark: '#be185d', light: '#f9a8d4', label: 'Rosa' },      // Rosa
+  { primary: '#10b981', dark: '#047857', light: '#6ee7b7', label: 'Verde' },     // Esmeralda
+  { primary: '#f59e0b', dark: '#b45309', light: '#fcd34d', label: 'Ámbar' },     // Ámbar
+  { primary: '#8b5cf6', dark: '#5b21b6', light: '#c4b5fd', label: 'Violeta' },   // Violeta
+  { primary: '#06b6d4', dark: '#0e7490', light: '#67e8f9', label: 'Cian' },      // Cian
+  { primary: '#f97316', dark: '#c2410c', light: '#fdba74', label: 'Naranja' },   // Naranja
+  { primary: '#6366f1', dark: '#3730a3', light: '#a5b4fc', label: 'Índigo' },    // Índigo
+];
+
+export interface RouteMapPreviewProps {
+  mode?: 'fleet-only' | 'routes';
+}
+
 // Custom Map Markers
 const isVehicleLive = (v: VehicleRecord): boolean => {
   const lat = Number(v.currentLat);
@@ -26,23 +42,27 @@ const createLiveTruckIcon = (
   speedKmh?: number,
   isLive = false,
   isSelected = false,
-) =>
-  L.divIcon({
+  driverLabel?: string,
+  customColor?: string,
+) => {
+  const bg = customColor || (isSelected ? '#f59e0b' : isLive ? '#059669' : '#0284c7');
+  return L.divIcon({
     className: 'rf-live-truck-marker',
     html: `
       <div style="position: relative; display: flex; flex-direction: column; align-items: center; cursor: pointer; transition: transform 0.2s;">
-        <div style="background-color: ${isSelected ? '#f59e0b' : isLive ? '#059669' : '#0284c7'}; color: #ffffff; padding: 3px 8px; border-radius: 8px; font-size: 11px; font-weight: 700; font-family: monospace; display: flex; align-items: center; gap: 5px; box-shadow: 0 4px 14px rgba(0,0,0,0.35); border: 2px solid #ffffff; white-space: nowrap;">
+        <div style="background-color: ${bg}; color: #ffffff; padding: 3px 8px; border-radius: 8px; font-size: 11px; font-weight: 700; font-family: monospace; display: flex; align-items: center; gap: 5px; box-shadow: 0 4px 14px rgba(0,0,0,0.35); border: ${isSelected ? '2.5px solid #fde047' : '2px solid #ffffff'}; white-space: nowrap;">
           <span style="display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: ${isLive ? '#34d399' : '#ffffff'}; box-shadow: 0 0 8px ${isLive ? '#34d399' : '#ffffff'};"></span>
-          <span>${plate}</span>
+          <span>${driverLabel ? `${driverLabel} · ` : ''}${plate}</span>
           ${isLive ? `<span style="background: rgba(255,255,255,0.25); padding: 1px 4px; border-radius: 4px; font-size: 9px; font-weight: 800;">EN VIVO</span>` : ''}
           ${speedKmh != null && speedKmh > 0 ? `<span style="opacity: 0.9; font-size: 9px;">${speedKmh}km/h</span>` : ''}
         </div>
-        <div style="width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 6px solid ${isSelected ? '#f59e0b' : isLive ? '#059669' : '#0284c7'};"></div>
+        <div style="width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 6px solid ${bg};"></div>
       </div>`,
-    iconSize: [110, 34],
-    iconAnchor: [55, 34],
+    iconSize: [140, 34],
+    iconAnchor: [70, 34],
     popupAnchor: [0, -34],
   });
+};
 
 const createWarehouseMarkerIcon = (name: string) =>
   L.divIcon({
@@ -59,21 +79,22 @@ const createWarehouseMarkerIcon = (name: string) =>
     popupAnchor: [0, -15],
   });
 
-const createStopMarkerIcon = (sequence: number, status: string) => {
+const createStopMarkerIcon = (sequence: number, status: string, routeColor = '#2563eb') => {
   const isDelivered = status === 'delivered';
   const isFailed = status === 'failed';
-  const bgColor = isDelivered ? '#10b981' : isFailed ? '#ef4444' : '#64748b';
+  const bgColor = routeColor;
+  const borderColor = isFailed ? '#ef4444' : '#ffffff';
   const content = isDelivered ? '✓' : isFailed ? '!' : `${sequence}`;
 
   return L.divIcon({
     className: 'rf-live-stop-marker',
     html: `
-      <div style="background-color: ${bgColor}; color: #ffffff; width: 22px; height: 22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-family: monospace; font-size: 10px; font-weight: 700; border: 2px solid #ffffff; box-shadow: 0 2px 6px rgba(0,0,0,0.25);">
+      <div style="background-color: ${bgColor}; color: #ffffff; width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-family: monospace; font-size: 10px; font-weight: 700; border: 2.5px solid ${borderColor}; box-shadow: 0 2px 8px rgba(0,0,0,0.35); opacity: ${isDelivered ? '0.88' : '1'};">
         ${content}
       </div>`,
-    iconSize: [22, 22],
-    iconAnchor: [11, 11],
-    popupAnchor: [0, -11],
+    iconSize: [24, 24],
+    iconAnchor: [12, 12],
+    popupAnchor: [0, -12],
   });
 };
 
@@ -174,7 +195,8 @@ function LiveMapController({
   return null;
 }
 
-export const RouteMapPreview: React.FC = () => {
+export const RouteMapPreview: React.FC<RouteMapPreviewProps> = ({ mode = 'fleet-only' }) => {
+  const isRoutesMode = mode === 'routes';
   const [routes, setRoutes] = useState<BackendRoute[]>([]);
   const [vehicles, setVehicles] = useState<VehicleRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -214,8 +236,54 @@ export const RouteMapPreview: React.FC = () => {
     return () => clearInterval(timer);
   }, [fetchLiveData]);
 
-  // Calculate and cache OSRM street geometries for active routes
+  // Deterministic color assignment per vehicle / driver
+  const colorByVehicleId = useMemo(() => {
+    const map: Record<string, (typeof ROUTE_PALETTE)[number]> = {};
+    const orderedIds: string[] = [];
+
+    vehicles.forEach((v) => {
+      if (v.id && !orderedIds.includes(v.id)) orderedIds.push(v.id);
+    });
+    routes.forEach((r) => {
+      const key = r.vehicleId || r.vehicle?.id || r.driverId || r.id;
+      if (key && !orderedIds.includes(key)) orderedIds.push(key);
+    });
+
+    orderedIds.forEach((id, idx) => {
+      map[id] = ROUTE_PALETTE[idx % ROUTE_PALETTE.length];
+    });
+    return map;
+  }, [vehicles, routes]);
+
+  const getRouteColor = useCallback(
+    (route: BackendRoute) => {
+      const key = route.vehicleId || route.vehicle?.id || route.driverId || route.id;
+      return colorByVehicleId[key] || ROUTE_PALETTE[0];
+    },
+    [colorByVehicleId],
+  );
+
+  // Filter visible routes when a single vehicle is selected
+  const visibleRoutes = useMemo(() => {
+    if (!isRoutesMode) return [];
+    if (selectedVehicleId === 'all') return routes;
+    return routes.filter(
+      (r) => r.vehicleId === selectedVehicleId || r.vehicle?.id === selectedVehicleId,
+    );
+  }, [isRoutesMode, routes, selectedVehicleId]);
+
+  const geometrySignature = useMemo(
+    () =>
+      routes
+        .map((r) => `${r.id}:${r.stops?.length || 0}`)
+        .sort()
+        .join('|'),
+    [routes],
+  );
+
+  // Calculate and cache OSRM street geometries only when displaying routes
   useEffect(() => {
+    if (!isRoutesMode || routes.length === 0) return;
     let isCancelled = false;
 
     async function loadGeometries() {
@@ -257,46 +325,53 @@ export const RouteMapPreview: React.FC = () => {
       }
     }
 
-    if (routes.length > 0) {
-      loadGeometries();
-    }
+    loadGeometries();
 
     return () => {
       isCancelled = true;
     };
-  }, [routes]);
+  }, [isRoutesMode, geometrySignature]);
 
   // Compute all visible coordinates for bounds fitting
   const allCoordinates: [number, number][] = useMemo(() => {
     const coords: [number, number][] = [];
 
-    // Add vehicles with telemetry
+    // Add vehicles with telemetry (or assigned warehouse fallback)
     vehicles.forEach((v) => {
       const lat = Number(v.currentLat);
       const lng = Number(v.currentLng);
       if (isFinite(lat) && isFinite(lng) && lat !== 0 && lng !== 0) {
         coords.push([lat, lng]);
+      } else {
+        const assignedRoute = routes.find(
+          (r) => r.vehicleId === v.id || r.vehicle?.id === v.id,
+        );
+        if (assignedRoute?.warehouse?.lat && assignedRoute?.warehouse?.lng) {
+          coords.push([Number(assignedRoute.warehouse.lat), Number(assignedRoute.warehouse.lng)]);
+        }
       }
     });
 
-    // Add warehouse and stops
-    routes.forEach((r) => {
-      const whLat = Number(r.warehouse?.lat);
-      const whLng = Number(r.warehouse?.lng);
-      if (isFinite(whLat) && isFinite(whLng) && whLat !== 0) {
-        coords.push([whLat, whLng]);
-      }
-      r.stops?.forEach((s) => {
-        const dLat = Number(s.delivery?.lat);
-        const dLng = Number(s.delivery?.lng);
-        if (isFinite(dLat) && isFinite(dLng) && dLat !== 0) {
-          coords.push([dLat, dLng]);
+    // Include route stops & warehouses only in routes mode
+    if (isRoutesMode) {
+      visibleRoutes.forEach((r) => {
+        const whLat = Number(r.warehouse?.lat);
+        const whLng = Number(r.warehouse?.lng);
+        if (isFinite(whLat) && isFinite(whLng) && whLat !== 0) {
+          coords.push([whLat, whLng]);
         }
+        r.stops?.forEach((s) => {
+          const dLat = Number(s.delivery?.lat);
+          const dLng = Number(s.delivery?.lng);
+          if (isFinite(dLat) && isFinite(dLng) && dLat !== 0) {
+            coords.push([dLat, dLng]);
+          }
+        });
       });
-    });
+    }
 
     return coords.length > 0 ? coords : [[3.4516, -76.532]]; // Cali fallback
-  }, [vehicles, routes]);
+  }, [vehicles, routes, isRoutesMode, visibleRoutes]);
 
   // Selected vehicle object & focus center
   const selectedVehicle = useMemo(() => {
@@ -339,10 +414,10 @@ export const RouteMapPreview: React.FC = () => {
         <div className="flex items-center gap-2">
           <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
           <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-            Telemetría Satelital & Torre de Control
+            {isRoutesMode ? 'Monitoreo en Vivo · Rutas por Conductor' : 'Ubicación de Flota en Tiempo Real'}
           </h3>
           <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-            · {liveGpsCount} de {vehicles.length} vehículos en vivo
+            · {isRoutesMode ? `${visibleRoutes.length} ruta(s)` : `${liveGpsCount} de ${vehicles.length} vehículos en vivo`}
           </span>
         </div>
 
@@ -356,12 +431,14 @@ export const RouteMapPreview: React.FC = () => {
             }}
             className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-xs font-mono font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-blue-500"
           >
-            <option value="all">🗺️ Toda la Flota ({vehicles.length} vehículos)</option>
+            <option value="all">
+              {isRoutesMode ? `🗺️ Todas las Rutas (${routes.length})` : `🗺️ Toda la Flota (${vehicles.length} vehículos)`}
+            </option>
             {vehicles.map((v) => {
               const live = isVehicleLive(v);
               return (
                 <option key={v.id} value={v.id}>
-                  {live ? '🟢' : '🚛'} {v.plate} — {v.driver?.fullName || v.name || 'Sin conductor'} {live ? '(EN VIVO)' : ''}
+                  {live ? '🟢' : '🚛'} {v.driver?.fullName || v.name || 'Sin conductor'} ({v.plate}) {live ? '· EN VIVO' : ''}
                 </option>
               );
             })}
@@ -388,8 +465,72 @@ export const RouteMapPreview: React.FC = () => {
         </div>
       </div>
 
+      {/* Driver/Vehicle Color Legend (Routes Mode only) */}
+      {isRoutesMode && routes.length > 0 && (
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedVehicleId('all');
+              setSelectedStop(null);
+            }}
+            className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors cursor-pointer ${
+              selectedVehicleId === 'all'
+                ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900 dark:border-white'
+                : 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            Todas ({routes.length})
+          </button>
+
+          {routes.map((r) => {
+            const palette = getRouteColor(r);
+            const vId = r.vehicleId || r.vehicle?.id || '';
+            const isActive = vId !== '' && selectedVehicleId === vId;
+            const driverName = r.driver?.fullName || r.vehicle?.driver?.fullName || r.vehicle?.plate || 'Vehículo';
+            const totalStops = r.stops?.length || 0;
+            const doneStops = (r.stops || []).filter((s) => s.delivery?.status === 'delivered').length;
+
+            return (
+              <button
+                key={`legend-${r.id}`}
+                type="button"
+                onClick={() => {
+                  if (!vId) return;
+                  setSelectedVehicleId(isActive ? 'all' : vId);
+                  setSelectedStop(null);
+                }}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition-all cursor-pointer ${
+                  isActive
+                    ? 'ring-2 ring-offset-1 dark:ring-offset-slate-950 font-semibold shadow-xs'
+                    : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800/80'
+                }`}
+                style={
+                  isActive
+                    ? {
+                        backgroundColor: `${palette.primary}18`,
+                        borderColor: palette.primary,
+                        color: palette.primary,
+                      }
+                    : undefined
+                }
+              >
+                <span
+                  className="w-2.5 h-2.5 rounded-full shrink-0"
+                  style={{ backgroundColor: palette.primary }}
+                />
+                <span>{driverName}</span>
+                <span className="font-mono text-[10px] opacity-75">
+                  · {r.vehicle?.plate || ''} ({doneStops}/{totalStops})
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* Real Interactive Leaflet Live Tracking Map */}
-      <div className="relative w-full h-[380px] sm:h-[480px] rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 shadow-inner">
+      <div className={`relative w-full ${isRoutesMode ? 'h-[460px] sm:h-[580px]' : 'h-[360px] sm:h-[440px]'} rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 shadow-inner`}>
         {isLoading ? (
           <div className="w-full h-full flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-900 text-slate-500 space-y-2">
             <Loader2 className="w-7 h-7 text-blue-600 animate-spin" />
@@ -415,92 +556,124 @@ export const RouteMapPreview: React.FC = () => {
               selectedVehicleId={selectedVehicleId}
             />
 
-            {/* Warehouse Markers */}
-            {routes.map((r) => {
-              if (!r.warehouse?.lat || !r.warehouse?.lng) return null;
-              return (
-                <Marker
-                  key={`wh-${r.id}-${r.warehouse.id}`}
-                  position={[Number(r.warehouse.lat), Number(r.warehouse.lng)]}
-                  icon={createWarehouseMarkerIcon(r.warehouse.name)}
-                >
-                  <Popup>
-                    <div className="text-xs font-sans">
-                      <strong className="block text-blue-600">Centro de Despacho</strong>
-                      <span>{r.warehouse.name}</span>
-                    </div>
-                  </Popup>
-                </Marker>
-              );
-            })}
-
-            {/* Route Polylines */}
-            {routes.map((r) => {
-              const geom = routeGeometries[r.id];
-              if (!geom || geom.length < 2) return null;
-              const isSelected = activeSelectedRoute?.id === r.id;
-
-              return (
-                <React.Fragment key={`route-poly-${r.id}`}>
-                  {/* Outer casing */}
-                  <Polyline
-                    positions={geom}
-                    pathOptions={{
-                      color: isSelected ? '#1e40af' : '#64748b',
-                      weight: isSelected ? 7 : 4,
-                      opacity: isSelected ? 0.6 : 0.35,
-                      lineCap: 'round',
-                      lineJoin: 'round',
-                    }}
-                  />
-                  {/* Core line */}
-                  <Polyline
-                    positions={geom}
-                    pathOptions={{
-                      color: isSelected ? '#3b82f6' : '#94a3b8',
-                      weight: isSelected ? 4.5 : 2.5,
-                      opacity: isSelected ? 0.95 : 0.6,
-                      lineCap: 'round',
-                      lineJoin: 'round',
-                    }}
-                  />
-                </React.Fragment>
-              );
-            })}
-
-            {/* Delivery Stop Markers */}
-            {routes.map((r) => {
-              if (!r.stops) return null;
-              return r.stops.map((stop) => {
-                if (!stop.delivery?.lat || !stop.delivery?.lng) return null;
-                const status = stop.delivery.status || 'pending';
-
+            {/* Warehouse Markers (Routes Mode only) */}
+            {isRoutesMode &&
+              visibleRoutes.map((r) => {
+                if (!r.warehouse?.lat || !r.warehouse?.lng) return null;
                 return (
                   <Marker
-                    key={`stop-${stop.id}`}
-                    position={[Number(stop.delivery.lat), Number(stop.delivery.lng)]}
-                    icon={createStopMarkerIcon(stop.sequence, status)}
-                    eventHandlers={{
-                      click: () => setSelectedStop(stop),
-                    }}
+                    key={`wh-${r.id}-${r.warehouse.id}`}
+                    position={[Number(r.warehouse.lat), Number(r.warehouse.lng)]}
+                    icon={createWarehouseMarkerIcon(r.warehouse.name)}
                   >
                     <Popup>
                       <div className="text-xs font-sans">
-                        <strong className="block text-blue-600">Parada #{stop.sequence}</strong>
-                        <p className="font-semibold">{stop.delivery.customerName}</p>
-                        <p className="text-slate-500 text-[11px]">{stop.delivery.address}</p>
-                        <p className="text-[10px] font-mono mt-1 text-slate-400">
-                          Estado: {status === 'delivered' ? '✓ Entregado' : status === 'failed' ? '! Novedad' : 'Pendiente'}
-                        </p>
+                        <strong className="block text-blue-600">Centro de Despacho</strong>
+                        <span>{r.warehouse.name}</span>
                       </div>
                     </Popup>
                   </Marker>
                 );
-              });
-            })}
+              })}
+
+            {/* Route Polylines colored by driver/vehicle (Routes Mode only) */}
+            {isRoutesMode &&
+              visibleRoutes.map((r) => {
+                const palette = getRouteColor(r);
+                let geom = routeGeometries[r.id];
+                if (!geom || geom.length < 2) {
+                  // Fallback straight path while OSRM geometry loads
+                  const fallback: [number, number][] = [];
+                  if (r.warehouse?.lat && r.warehouse?.lng) {
+                    fallback.push([Number(r.warehouse.lat), Number(r.warehouse.lng)]);
+                  }
+                  [...(r.stops || [])]
+                    .sort((a, b) => a.sequence - b.sequence)
+                    .forEach((s) => {
+                      if (s.delivery?.lat && s.delivery?.lng) {
+                        fallback.push([Number(s.delivery.lat), Number(s.delivery.lng)]);
+                      }
+                    });
+                  if (r.warehouse?.lat && r.warehouse?.lng) {
+                    fallback.push([Number(r.warehouse.lat), Number(r.warehouse.lng)]);
+                  }
+                  geom = fallback;
+                }
+                if (geom.length < 2) return null;
+
+                const isSelected = activeSelectedRoute?.id === r.id;
+
+                return (
+                  <React.Fragment key={`route-poly-${r.id}`}>
+                    {/* Outer casing */}
+                    <Polyline
+                      positions={geom}
+                      pathOptions={{
+                        color: palette.dark,
+                        weight: isSelected ? 8 : 6,
+                        opacity: 0.45,
+                        lineCap: 'round',
+                        lineJoin: 'round',
+                      }}
+                    />
+                    {/* Core colored line */}
+                    <Polyline
+                      positions={geom}
+                      pathOptions={{
+                        color: palette.primary,
+                        weight: isSelected ? 5 : 4,
+                        opacity: 0.95,
+                        lineCap: 'round',
+                        lineJoin: 'round',
+                      }}
+                    />
+                  </React.Fragment>
+                );
+              })}
+
+            {/* Delivery Stop Markers matching driver/vehicle route color (Routes Mode only) */}
+            {isRoutesMode &&
+              visibleRoutes.map((r) => {
+                if (!r.stops) return null;
+                const palette = getRouteColor(r);
+                const driverName = r.driver?.fullName || r.vehicle?.driver?.fullName || r.vehicle?.plate || 'Conductor';
+
+                return r.stops.map((stop) => {
+                  if (!stop.delivery?.lat || !stop.delivery?.lng) return null;
+                  const status = stop.delivery.status || 'pending';
+
+                  return (
+                    <Marker
+                      key={`stop-${stop.id}`}
+                      position={[Number(stop.delivery.lat), Number(stop.delivery.lng)]}
+                      icon={createStopMarkerIcon(stop.sequence, status, palette.primary)}
+                      eventHandlers={{
+                        click: () => setSelectedStop(stop),
+                      }}
+                    >
+                      <Popup>
+                        <div className="text-xs font-sans">
+                          <strong className="block" style={{ color: palette.primary }}>
+                            Parada #{stop.sequence} · {driverName}
+                          </strong>
+                          <p className="font-semibold">{stop.delivery.customerName}</p>
+                          <p className="text-slate-500 text-[11px]">{stop.delivery.address}</p>
+                          <p className="text-[10px] font-mono mt-1 text-slate-400">
+                            Estado: {status === 'delivered' ? '✓ Entregado' : status === 'failed' ? '! Novedad' : 'Pendiente'}
+                          </p>
+                        </div>
+                      </Popup>
+                    </Marker>
+                  );
+                });
+              })}
 
             {/* Real-time Moving Vehicle Markers */}
             {vehicles.map((v) => {
+              if (isRoutesMode && selectedVehicleId !== 'all' && selectedVehicleId !== v.id) {
+                return null;
+              }
+
               const live = isVehicleLive(v);
               let lat: number | null = live ? Number(v.currentLat) : null;
               let lng: number | null = live ? Number(v.currentLng) : null;
@@ -519,6 +692,8 @@ export const RouteMapPreview: React.FC = () => {
               if (lat === null || lng === null || !isFinite(lat) || !isFinite(lng) || lat === 0) return null;
 
               const isSelected = selectedVehicleId === v.id;
+              const shortDriver = v.driver?.fullName ? v.driver.fullName.split(' ')[0] : undefined;
+              const routeColor = isRoutesMode ? colorByVehicleId[v.id]?.primary : undefined;
 
               return (
                 <Marker
@@ -529,6 +704,8 @@ export const RouteMapPreview: React.FC = () => {
                     v.speedKmh ? Number(v.speedKmh) : undefined,
                     live,
                     isSelected,
+                    shortDriver,
+                    routeColor,
                   )}
                   zIndexOffset={live ? 900 : 500}
                   eventHandlers={{
